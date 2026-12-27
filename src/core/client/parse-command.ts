@@ -1,5 +1,6 @@
 export const parseCommand = (line: string): ReadonlyArray<string> => {
 	let withinQuote: "SINGLE" | "DOUBLE" | "NONE" = "NONE";
+	let codeDelimiter = 0;
 	let hasLeadingBackslash = false;
 	let isInterWord = true;
 
@@ -8,7 +9,32 @@ export const parseCommand = (line: string): ReadonlyArray<string> => {
 
 	const whitespaces = /\s/;
 
-	for (const char of [...line, "\n"]) {
+	const chars = [...line, "\n"];
+	for (let i = 0; i < chars.length; i++) {
+		const char = chars[i];
+
+		// Keep the Markdown delimiters so commands can forward the original code.
+		if (char === "`" && withinQuote === "NONE" && !hasLeadingBackslash) {
+			let length = 1;
+			while (chars[i + length] === "`") {
+				length++;
+			}
+			if (codeDelimiter === 0) {
+				codeDelimiter = length;
+			} else if (codeDelimiter === length) {
+				codeDelimiter = 0;
+			}
+			buffer.push("`".repeat(length));
+			i += length - 1;
+			isInterWord = false;
+			continue;
+		}
+
+		if (codeDelimiter !== 0) {
+			buffer.push(char);
+			continue;
+		}
+
 		if (whitespaces.test(char)) {
 			if (isInterWord) {
 				continue;
@@ -77,7 +103,7 @@ export const parseCommand = (line: string): ReadonlyArray<string> => {
 		buffer.push(char);
 	}
 
-	if (withinQuote !== "NONE" || hasLeadingBackslash) {
+	if (withinQuote !== "NONE" || hasLeadingBackslash || codeDelimiter !== 0) {
 		// fallback to simple split
 		return line.split(whitespaces);
 	}
